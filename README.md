@@ -1,30 +1,27 @@
 # 串联质谱分子结构鉴定与化学可行性重排序（CASMI 2026）
 
-**Kaggle Enveda CASMI26 Molecule Identification from Mass Spectra** 独立工程解决方案。面对未知分子式/结构的高分辨二级串联质谱（MS/MS）检索排序任务，以 **MRR@25（前 25 位倒数平均排名）** 为优化目标，结合电离加合物物理质量可行性约束与多样化列表排序学习框架提升候选检索精度。
+**Kaggle Enveda CASMI26 Molecule Identification from Mass Spectra** 独立工程解决方案。面对未知分子结构的串联质谱（MS/MS）高通量检索任务，结合前体-加合物物理可行性过滤、多损失梯度提升列表排序器以及多神经逆向模型一致性门控重排，以 **MRR@25** 为核心评测指标持续刷新成绩。
 
 ---
 
-## 核心实验与榜单成绩
+## 核心实验与榜单成绩（持续刷新）
 
-| 评测维度 | 验证指标（MRR@25） | 核心说明 |
+| 实验 / 榜单阶段 | 验证指标（MRR@25） | 说明 |
 |---|---|---|
-| **公开榜（Public LB）** | **0.509** | 结合结构特征排序模型与化学质量/加合物约束重打分 |
-| **MassSpecGym 离线重排序增益** | **0.7433 → 0.8192（+0.0759）** | 纯 NumPy 质量-加合物可行性重排（零泄漏同位素/中性丢失物理校验） |
+| **最新公开榜成绩（2026-12-09，Sub `59621010`）** | **0.531** | 六模型融合重锁最佳配置（`0.509` → `0.521` → `0.523` → **`0.531`**） |
+| **三神经逆向模型位置先验门控面板测试** | **0.7132 → 0.7165**（`w=1.0`, `lock_k=1`） | 492 分子内部面板稳定提升 `+0.0033` 且锁定第 1 名零回撤风险 |
+| **MassSpecGym 离线纯质量可行性重排** | **0.7433 → 0.8192（+0.0759）** | 零泄漏前体质量、RDB 不饱和度与中性丢失物理约束重排 |
 
 ---
 
-## 原创技术设计
+## 原创技术方案
 
-1. **零参数物理质量与加合物可行性重排序（`src/mass_feasibility_numpy.py`、`src/mass_feasibility_cli.py`）**：
-   - 依据前体精确质荷比（Precursor m/z）、仪器质量精度（ppm 容差）以及常见电离加合物模式（`[M+H]+`, `[M+Na]+`, `[M-H]-` 等）精确校验候选分子式的同位素单同位素质量一致性和氢不饱和度（RDB/DBE）边界；
-   - 对违反物理质量定律或价态规则的候选分子施加硬/软惩罚，实现无需重训检索模型即可稳定抬升排序。
-2. **多损失列表式排序模型集群（`src/train_ranker.py`）**：
-   - 在严格防泄漏的 5 折交叉验证框架下对比 **LightGBM LambdaRank（NDCG 优化）**、加深正则化分支与 **CatBoost QuerySoftMax / YetiRank**；
-   - 报告配对折叠均差及 t 检验显著性，精准筛选与基线形成互补的多样化排序头。
-3. **候选列表内 Z-Score 归一化融合（`src/fuse_rankers.py`）**：
-   - 先在每张谱图各自的候选分子列表内部完成均值-方差标准化，消除不同分子谱图得分尺度漂移，再网格搜索最优多损失加权权重。
-4. **质谱开源库覆盖率与分子骨架重叠审计（`src/audit_coverage.py`）**：
-   - 基于 14 位 InChIKey 与标准 SMILES 快速审计测试谱图分子骨架分布特征，防止评测偏差。
+1. **三模型神经逆向预测一致性重排与保护门控（`src/cons_guard.py`）**：
+   - 设计结合 `Spec2FPNet`、`DreaMS-NP` 与 `Spec2FPNetV3` 指纹反演得分的位置先验混入策略（\(\text{score}_j = \frac{1}{3+j+1} + 0.05 w \cdot \text{clip}(z_j, \pm 2.5)\)），配备首位锁定（`lock_k=1`）与非法重金属元素过滤 / 加合物别名归一化，兼顾中段排序抬升与 Rank-1 安全保护。
+2. **零参数物理质量与加合物可行性重排序（`src/mass_feasibility_numpy.py`、`src/mass_feasibility_cli.py`、`src/compare_mass_calibration.py`）**：
+   - 基于单同位素质量精密度（ppm）与电离加合物质量守恒约束过滤不合法分子候选，并校准跨谱库一致性分数（`src/consensus.py`、`src/compare_agreement.py`）。
+3. **多损失列表式排序器与类内 Z-Score 融合（`src/train_ranker.py`、`src/fuse_rankers.py`）**：
+   - 对接 LightGBM LambdaRank 与 CatBoost YetiRank / QuerySoftMax，每张谱图候选内部独立均值-方差标准化后集成并做分组统计校验（`src/adapt_bench_lean_1205.py`）。
 
 ---
 
@@ -33,11 +30,12 @@
 ```text
 mass-spectrometry-molecule-id/
 ├── src/
-│   ├── mass_feasibility_numpy.py  # 轻量 NumPy 前体质量/加合物物理可行性重排内核
-│   ├── mass_feasibility_cli.py    # 大规模候选谱图并行质量可行性重排工具
-│   ├── train_ranker.py            # 5 折 LambdaRank / YetiRank / QuerySoftMax 排序器训练
-│   ├── fuse_rankers.py            # 列表内 Z-Score 对齐与最优权重集成工具
-│   └── audit_coverage.py          # 分子骨架（InChIKey-14）重叠覆盖率审计脚本
+│   ├── cons_guard.py                      # 三神经模型共识保护门控与残差指纹 MLP 推理器
+│   ├── mass_feasibility_numpy.py / _cli.py# 零参数物理质量与加合物可行性重排引擎
+│   ├── consensus.py / compare_*.py        # 互变异构体去重与多模型一致性校验工具
+│   ├── train_ranker.py / fuse_rankers.py  # LambdaRank/YetiRank 训练与列表 Z-Score 融合
+│   ├── adapt_bench_lean_1205.py / score_bench_1205.py / strat_bench_1205.py
+│   └── audit_coverage.py                  # InChIKey-14 分子骨架覆盖审计
 ├── requirements.txt
 └── LICENSE
 ```
@@ -48,13 +46,7 @@ mass-spectrometry-molecule-id/
 
 ```bash
 pip install -r requirements.txt
-
-# 1. 训练列表式排序器并评估 5 折 MRR 增益
 python src/train_ranker.py
-
-# 2. 对多损失排序模型进行列表内标准化融合
 python src/fuse_rankers.py
-
-# 3. 执行前体质量与加合物物理可行性重排
 python src/mass_feasibility_cli.py --data data --root work --out outputs
 ```
