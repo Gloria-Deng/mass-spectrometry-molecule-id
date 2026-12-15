@@ -1,109 +1,149 @@
 # CASMI 2026 串联质谱分子鉴定
 
-输入是同一未知分子在不同条件下测得的一组串联质谱（MS/MS），程序为每个分子输出至多 25 个按置信度排序的 2D 化学结构（SMILES）。[Enveda CASMI 2026](https://www.kaggle.com/competitions/enveda-CASMI26-molecule-id-mass-spectra) 使用 [MRR@25](https://www.kaggle.com/code/metric/casmi-mean-reciprocal-rank) 评分：正确结构出现在第 $r$ 位时得 $1/r$ 分，前 25 位均未命中得 0 分。
+输入是同一未知分子在不同采集条件下测得的一组串联质谱（MS/MS），程序为每个分子输出至多 25 个按置信度排序的 2D 化学结构（SMILES）。[Enveda CASMI 2026](https://www.kaggle.com/competitions/enveda-CASMI26-molecule-id-mass-spectra) 使用 [MRR@25](https://www.kaggle.com/code/metric/casmi-mean-reciprocal-rank) 评分：正确结构出现在第 $r$ 位时得 $1/r$ 分，前 25 位均未命中得 0 分。
 
-## 最终成绩与排名
+## 最终成绩与两份代表方案
 
-- **私榜排名**：**第 231 / 7,425 名**（**Top 3.1%，银牌**，较公榜上升 **+431 位**）
-- **官方私榜得分**：**0.387**（[`casmi26-f5-bonds` v1](https://www.kaggle.com/code/gloriachen0816/casmi26-f5-bonds)，提交编号 `59844288`，公榜 `0.533`）
-- **公榜最高分 / 排名**：**0.533**（第 662 / 7,425 名，Top 8.9%）
-- **账号未入选最高私榜参考**：**0.392**（`spectrum-vote`，提交编号 `59730006`，公榜 `0.529`）；**0.388**（[`casmi26-p5-fusion` v2](https://www.kaggle.com/code/gloriachen0816/casmi26-p5-fusion)，提交编号 `59784598`，公榜 `0.530`）
-- **总提交次数**：76 次（私榜基于约 69% 测试数据计算，最终名次以 Kaggle 官方复核为准）
+本仓库聚焦展示两份最具代表性的核心方案——**最终入选并斩获银牌的提交方案**，以及**全账号私榜得分最高的极简共识方案**：
 
-## 核心方案
-
-最终银牌提交 `F5 (casmi26-f5-bonds)` 采用**多模型谱图共识 + 扩展结构库检索 + 批校准母离子质量约束 + 物理断键证据裁决**的多阶段重排流水线，在不依赖过拟合公榜阈值的前提下提升跨骨架泛化能力：
-
-1. **十二模型基础融合与参考谱保护（`cons_guard.py`）**
-   在十二模型（Rank 2–25 融合）候选排序基础上，结合 Spec2FPNet、DreaMS-NP 与 Spec2FPNetV3 的预测分数，对高置信度实测参考谱的首选匹配提供保护。
-2. **P1 扩展结构库检索（`structure_library.py`、`catalogue_rank.py`）**
-   合并主结构库与 P2 公开谱库，将检索范围扩展至 **850,819** 个候选结构，按中性质量窗口检索并结合谱图模型与碎片匹配补充原始候选池中遗漏的分子。
-3. **10 加合物批校准母离子质量约束（`calibrated_rank.py`、`mass_feasibility_cli.py`）**
-   覆盖 10 种常见正离子加合物的质量偏移，基于整批未知谱图的质量残差中位数估计仪器系统漂移并校准，再比较候选结构的精确质量相容性。
-4. **检索一致性与 P2 实验参考谱复核（`retrieval_agreement.py`、`library_vote.py`）**
-   将扩展库检索结果与原始候选池的谱图得分做交叉一致性复核，同时在 P2 实测参考谱库中进行逐峰相似度比对，引入第二高匹配谱的支持度抑制单谱偶发误报。
-5. **元素子分子式似然与区分性碎片（`subformula.py`、`diagnostic_peaks.py`）**
-   按元素组成与价态约束枚举碎片子分子式，用偏移峰估算偶然命中背景率；对环状诊断碎片加权，并降低多个同分异构体都能解释的共有峰权重。
-6. **双家族谱图共识 + PhysBreak 键断裂首位裁决（`paired_rank.py`、`bond_rank.py`、`finish_rank.py`）**
-   针对同分异构体与高不确定性样本，不再机械锁死原始 Rank-1，而是允许双家族谱图模型（8 个全量谱图模型 + 4 个留出骨架模型）与 [PhysBreak](https://www.kaggle.com/datasets/zjzdgrzh/casmi26-physbreak-isomer-v1) 键断裂及天然产物中性丢失物理证据联合裁决首位。
-
-## 提交对照与私榜泛化复盘
-
-下表汇总收官阶段主要提交的公榜与私榜 MRR@25（所有分数均来自 Kaggle 官方评测）：
-
-| 提交编号 | 版本名称 | 核心策略 | 公榜 MRR@25 | 私榜 MRR@25 | 说明 |
+| 定位 | 方案名称（Kaggle Notebook） | 提交编号 | 公榜 MRR@25 | 私榜 MRR@25 | 最终结果 |
 |---|---|---|---:|---:|---|
-| `59844288` | **F5 (`casmi26-f5-bonds` v1)** | 10 加合物批校准 + P1 扩库 + 检索一致性 + P2 参考谱 + 双家族共识 + PhysBreak 断键裁决 | **0.533** | **0.387** | **最终银牌计分（#231 / 7,425，↑431）** |
-| `59871496` | **F4 (`casmi26-f4-paired` v1)** | 批校准质量 + P1 扩库 + 子分子式似然 + 双家族首位裁决 | 0.533 | 0.378 | **最终入选备选提交**（无 PhysBreak 断键项） |
-| `59871500` | F2 (`casmi26-f2-concord` v1) | 批校准质量 + P1 扩库 + 检索一致性复核 | 0.533 | 0.372 | 保守首位策略 |
-| `59871503` | F3 (`casmi26-f3-reserve` v1) | 锁定 P1 首位 + 被挤出候选保留池 + P2 参考谱 | 0.533 | 0.370 | 锁死 Rank-1 |
-| `59871507` | F1 (`casmi26-f1-precision` v1) | 10 加合物批校准质量 + P1 扩库 | 0.533 | 0.370 | 锁死 Rank-1 |
-| `59784598` | P5 (`casmi26-p5-fusion` v2) | 多模型谱图融合 + 碎片与扩库重排 | 0.530 | 0.388 | 未入选，私榜高于 F5 (+0.001) |
-| `59784614` | P3 (`casmi26-p3-agreement` v1) | 扩库检索一致性 + 谱图模型重排 | 0.530 | 0.379 | — |
-| `59784620` | P2 (`casmi26-p2-isomers` v1) | 同分异构体区分性碎片与子分子式重排 | 0.528 | 0.375 | — |
-| `59784608` | P1 (`casmi26-p1-library` v1) | 保留十二模型前五 + 扩库至 850,819 结构 | 0.533 | 0.370 | 锁死 Rank-1 |
-| `59784629` | P4 (`casmi26-p4-references` v2) | 实测参考谱匹配增强 | 0.532 | 0.370 | — |
-| `59730006` | `spectrum-vote` v1 | 全列表谱图共识 + 高置信参考谱保护 | 0.529 | **0.392** | 账号历史最高私榜（未入选） |
-| `59733910` | `ring-consensus` v1 | 环状诊断碎片 + 扩库谱图共识 | 0.531 | 0.376 | — |
-| `59726153` | 十二模型 R2–25 基准 | 公开十二模型基线复现 | 0.532 | 0.370 | 基准参照 |
+| **最终提交最好（银牌计分）** | [**CASMI26 f5 bonds - Version 1**](https://www.kaggle.com/code/gloriachen0816/casmi26-f5-bonds?scriptVersionId=382307380) | `59844288` | **0.533** | **0.387** | **第 231 / 7,425 名（Top 3.1%，银牌，↑431）** |
+| **私榜最好（未入选）** | [**CASMI26 spectrum vote - Version 1**](https://www.kaggle.com/code/gloriachen0816/casmi26-spectrum-vote?scriptVersionId=381529959) | `59730006` | 0.529 | **0.392** | 账号 76 次提交中私榜最高分 |
 
-**核心泛化发现**：
-- 最终提交的五个版本（`F1–F5`）在公榜上全部同为 **0.533**，但在私榜上清晰拉开了 **+0.017 MRR** 的差距（`F1/F3 0.370` < `F2 0.372` < `F4 0.378` < `F5 0.387`），与本地骨架留出交叉验证的排序完全一致。
-- 锁死公开十二模型 Rank-1 的策略（`P1`、`F1`、`F3`）在私榜上停留在 `0.370`；而允许跨家族谱图模型共识与物理断键证据重新裁决首位的方案（`F5 0.387`、`P5 0.388`、`spectrum-vote 0.392`）在私榜上获得了 `+0.017` 至 `+0.022` 的显著泛化收益，成为私榜逆袭 **+431 名**的核心原因。
+> 注：私榜基于约 69% 测试数据计算（最终榜单以 Kaggle 官方复核为准）。两份方案均打破了“锁死公开十二模型 Rank-1”的保守策略（锁死 Rank-1 基线私榜仅 `0.370`），分别通过**多重物理门控联合裁决**与**低方差全列表平滑投票**在私榜取得 `+0.017` 至 `+0.022` 的显著泛化提升。
 
-## 本地独立验证与超算四家族探索
+---
 
-### 1. 独立验证组（已用于提交选型）
+## 方案一：CASMI26 f5 bonds - Version 1（最终银牌方案，Private 0.387 / Public 0.533）
 
-| 独立验证组 | 原排序 | 三模型逆向预测 | 允许谱图模型调整首位 |
-|---|---:|---:|---:|
-| 训练集以外的 77 个结构 | 0.39459 | 0.44141 | 0.50984 |
-| 公开谱库中另 529 个库内结构 | 0.48333 | 0.53176 | 0.57908 |
+[`CASMI26 f5 bonds - Version 1`](https://www.kaggle.com/code/gloriachen0816/casmi26-f5-bonds?scriptVersionId=382307380) 是一套**多证据分层门控重排流水线**，由 [`finish_rank.py`](src/finish_rank.py) 统一调度。其核心思想是：**先用仪器批校准质量、扩展结构库与实测参考谱把候选池做准、做全，再在严格的多重物理与化学门控下，允许双家族谱图模型与 PhysBreak 键断裂模型共同裁决 Rank-1。**
 
-- 公开验证资料的 492 条记录对应 416 个不同结构，按原始与标准化 InChIKey 前 14 位（RDKit 2026.03.3 去立体与互变异构统一）排除训练集重叠后余 77 个结构。
-- 同仪器的 205 个天然产物用于验证四个留出对应骨架的模型：原排序 `0.82785`，加入模型分数后升至 `0.86210`，首位命中由 150 个升至 161 个。
-- 公开谱库的 529 个结构要求已存在于检索库，仅用于衡量库内重排质量，不用于估计库外命中率。
+### 整体流程
 
-### 2. 收官日超算四家族融合探索（仅本地超算验证，未提交）
+```text
+十二模型基础排序 + P1 850,819 扩展结构库
+  ├──▶ [1] 10 加合物批校准母离子质量软重排 (calibrated_rank.py)
+  ├──▶ [2] 扩展库检索一致性复核，若首位无参考谱背书则可提拔 (retrieval_agreement.py)
+  ├──▶ [3] P2 实测参考谱一对一峰匹配 + 第二张谱独立互证 (library_vote.py)
+  ├──▶ [4] 元素子分子式守恒似然，扣减密集子质量偶然命中 (subformula.py)
+  └──▶ [5] 双家族谱图共识 + PhysBreak(SetTransformer+LightGBM) 四重门控裁决首位 (paired_rank.py / bond_rank.py)
+```
 
-在截止前我们在超算节点上进一步完成了面向 6 个验证面板（共 2,056 个分子）的 Murcko 骨架留出交叉验证，探索将四类异构信号统一融合：
-- **正向/逆向神经质谱模型**：`TimsNP-EdgeAttnDAG-V14` + `GenFwdDAG-V12` / `NeuralRRKM`（`forward_dag_rank.py`）
-- **谱图指纹相似度**：`DreaMSFP-D3` Morgan 指纹打分（`dreams_rank.py`）
-- **物理键断裂与同分子式间隔**：`PhysBreak v3` 与同分子式候选边际校正（`grand_fusion.py`）
+### 1. 批校准 10 加合物母离子质量约束（`calibrated_rank.py`）
 
-该四家族融合在 6 面板本地骨架留出评估中将 Macro-6 MRR 从 `0.5822` 提升至 `0.6042`。由于截止当日 Kaggle T4 批处理队列排队超时，该扩展分支未能在关榜前完成提交；相关推理模块一并保留在 `src/` 目录中供研究复现。
+不同仪器或批次往往存在数 ppm 的系统性质量漂移，直接按绝对 0 ppm 过滤容易误杀真值。本模块首先覆盖 10 类常见正/负离子加合物的质量偏移：
+`[M+H]+`、`[M-H]-`、`[M+NH4]+`、`[M+Na]+`、`[M+K]+`、`[M+Cl]-`、`[M+CH2O2-H]-`（含 `[M+HCOO]-`）、`[M-H2O+H]+`、`[M-2H2O+H]+`、`[M-H2O-H]-`。
 
-## 代码结构
+- **整批漂移估计**：对批内所有分子的初始首位候选计算有符号母离子误差（ppm），取满足 $|e| \le 7\text{ ppm}$ 样本的中位数作为整批仪器漂移中心 $\hat{c}$（有效样本数 $< 12$ 时回退至 $1.0\text{ ppm}$）。
+- **软惩罚重排（不丢弃候选）**：以校准后残差 $d_i = |e_i - \hat{c}|$ 构造平滑代价函数，对第 2–25 位重排：
+  $$\text{cost}(i) = \ln(i + 1) + \min\!\left(2.5,\ \frac{1}{2}\left(\frac{\max(0,\ d_i - 2.0)}{2.5}\right)^2\right)$$
+- **极端质量失配首位兜底**：仅当原首位校准残差 $d_0 \ge 7\text{ ppm}$ 且前 5 名中存在 $d_j \le 3\text{ ppm}$ 的高相容候选时，才将该候选前移至首位。
 
-| 文件 | 用途 |
-|---|---|
-| [cons_guard.py](src/cons_guard.py) | 组合 Spec2FPNet、DreaMS-NP 与 Spec2FPNetV3 的预测，保留高相似参考谱的首选 |
-| [spectral_vote.py](src/spectral_vote.py) | 按原名次和标准化谱图分数重新排列候选（`spectrum-vote` 核心） |
-| [fragment_rank.py](src/fragment_rank.py) | 估计单次断键后的碎片质量并与观测峰比较 |
-| [consensus_order.py](src/consensus_order.py) | 把模型得分对齐到较早的候选顺序，仅在多模型同时支持时用碎片匹配加权 |
-| [np4_rank.py](src/np4_rank.py) | 对候选计算 NP4 组合模型的逐谱分数 |
-| [generative_score.py](src/generative_score.py) | 调用 GenFwdDAG 与 NeuralRRKM 预测谱图，比较预测峰和实测峰 |
-| [structure_library.py](src/structure_library.py) | 合并主库与 P2 的结构（850,819 结构），按中性质量、谱图模型和碎片匹配检索 |
-| [catalogue_rank.py](src/catalogue_rank.py) | 保留已有前五名，在其后按独立检索结果加入新结构 |
-| [calibrated_rank.py](src/calibrated_rank.py) | 分别扣除 10 种离子加合物对应的质量偏移，估计整批仪器漂移后比较候选 |
-| [retrieval_agreement.py](src/retrieval_agreement.py) | 将检索结果与原候选中的谱图分数比较，复核明显领先的检索结果 |
-| [reserve_rank.py](src/reserve_rank.py) | 在取前 25 名之前，重新考虑质量相符的被挤出候选并用实测谱复核 |
-| [subformula.py](src/subformula.py) | 按元素数和价态约束枚举可能的碎片质量，用偏移峰估算偶然匹配率 |
-| [family_rank.py](src/family_rank.py)、[paired_rank.py](src/paired_rank.py) | 比较双家族谱图模型对首位的判断，兼顾原有名次和碎片解释能力 |
-| [bond_rank.py](src/bond_rank.py) | 使用 [PhysBreak](https://www.kaggle.com/datasets/zjzdgrzh/casmi26-physbreak-isomer-v1) 比较键断裂与天然产物常见的中性丢失（`F5` 核心） |
-| [finish_rank.py](src/finish_rank.py) | 在已有参考谱保护条件下应用各提交版本的最终排序 |
-| [diagnostic_peaks.py](src/diagnostic_peaks.py) | 评估环状诊断碎片，并降低多个候选都能解释的共有峰权重 |
-| [order_candidates.py](src/order_candidates.py) | 比较同分子式结构，按两组模型支持度、质量误差和特征碎片选择首位 |
-| [library_vote.py](src/library_vote.py) | 在实测参考谱中逐峰匹配，比较谱图相似度与第二张谱的支持程度 |
-| [mass_feasibility_cli.py](src/mass_feasibility_cli.py) | 独立计算母离子质量误差与加合物相容性 |
-| [dreams_rank.py](src/dreams_rank.py)、[forward_dag_rank.py](src/forward_dag_rank.py)、[grand_fusion.py](src/grand_fusion.py) | 超算验证的四家族扩展推理模块（DreaMSFP-D3、GenFwdDAG-V12/RRKM 与 6 面板融合） |
-| [train_ranker.py](src/train_ranker.py)、[fuse_rankers.py](src/fuse_rankers.py) | 训练和组合早期的 GBDT 排序器（LambdaRank / YetiRank） |
+### 2. P1 扩展结构库检索一致性复核（`structure_library.py`、`retrieval_agreement.py`）
+
+先将主候选库与 P2 公开谱库合并至 **850,819** 个结构，按中性质量窗口与谱图/碎片打分生成扩库提案。随后进入一致性复核：
+- 若当前首位已获得 P2 实测参考谱直接背书（`supports_first`），则**跳过本步**以保护高置信参考谱命中。
+- 否则，扩库第一名提案必须**同时通过全部五项门控**才允许提拔至 Rank-1：
+  1. 跨模型强度：`x1_z >= 1.0`、`np4_z >= 1.0` 且 `fragments_z > 0`；
+  2. 质量相容：批校准母离子残差 $\le 3\text{ ppm}$；
+  3. 提案显著性：相对次优不同结构的混合分数间隔 $\text{gap} \ge 0.5$；
+  4. 原谱图模型组均值领先：`advantage > 0`；
+  5. 原谱图模型组多数赞成：支持率 `majority >= 0.5`。
+
+### 3. P2 实测参考谱逐峰比对与双谱互证（`library_vote.py`）
+
+针对实测参考谱匹配，重点防止“单一噪点谱偶发高分”导致误换首位：
+- **一对一峰匹配**：每张谱图保留 $m/z \in (20,\ \text{precursor}-0.75)$ 的 Top-48 强峰并归一化为概率分布；在容差 $\max(0.005\text{ Da},\ 15\text{ ppm})$ 内强制每个查询峰至多贡献一次，计算平方根余弦相似度与熵相似度的均值 $\text{sim} = \frac{1}{2}(\text{cos} + \text{ent})$（要求匹配峰数 $\ge 5$ 且 $\text{sim} \ge 0.58$）。
+- **结构归一与双谱独立互证**：去立体并经 RDKit 互变异构标准化后按 InChIKey 前 14 位聚合，额外寻找**不同扫描编号且不同库谱编号**的第二高相似度 `corroboration`：
+  $$\text{rank} = \text{sim}_{\max} + 0.25 \cdot \max(0,\ \text{corroboration} - 0.6)$$
+- **分级插入门控**：
+  - 满足 $\text{sim} \ge 0.85$ 且命中峰 $\ge 8$ 时插入第 2 位；基础阈值（$\text{sim} \ge 0.75$、命中峰 $\ge 6$、领先差 $\ge 0.04$）时插入第 5 位；
+  - 仅当 $\text{sim} \ge 0.89$、命中峰 $\ge 10$、独立双谱互证 `corroboration >= 0.78`、领先差 $\ge 0.10$，且原谱图模型组均值领先并过半数支持时，才允许直接提拔至首位。
+
+### 4. 元素子分子式守恒似然（`subformula.py`）
+
+不同分子式的理论碎片密度差异很大，高杂原子或大分子式容易靠“碎片表更密”偶然撞中观测峰。本模块在 `C/H/N/O/P/S/F/Cl/Br/I` 价态与闭壳离子非负整数不饱和度（DBE）约束下精确枚举全部理论子碎片质量，并将真实观测峰 $p$ 与左右偏移 $\pm 0.021\text{ Da}$ 的背景假峰做对比：
+$$\text{quality}(p) = L(p) - 0.5 \cdot \frac{L(p - 0.021) + L(p + 0.021)}{2}, \quad L(x) = \exp\!\left(-\frac{d(x)^2}{2\sigma^2}\right)$$
+其中 $\sigma = \max(0.0018\text{ Da},\ 6\text{ ppm})$，按截断后的 $\sqrt{\text{intensity}}$ 加权平均得到分子式守恒似然 `fit`，用于过滤子分子式解释能力明显劣于原首位的挑战者。
+
+### 5. 双家族谱图共识 + PhysBreak 键断裂联合裁决首位（`family_rank.py`、`paired_rank.py`、`bond_rank.py`）
+
+这是 `F5` 在私榜上相比无物理断键版本（`F4`，`0.378`）再净增 **`+0.009`**（至 `0.387`）的关键模块：
+
+- **双家族谱图信号**：将参与投票的谱图模型成员按列做 z-score 标准化后，拆分为两个独立家族（前 8 个全量谱图模型 vs 其余留出骨架模型），分别求家族均值后再标准化，得到二维家族信号 $z \in \mathbb{R}^{N \times 2}$。对每个候选计算相对原首位的增益 $\Delta_j = z_j - z_0$、跨家族最弱支持 $\min(\Delta_j)$ 以及对数名次折减净提升 $\text{lift}_j = \overline{\Delta_j} - \ln(1 + j)$。
+- **PhysBreak 双路物理断键集成**：调用公开 [PhysBreak](https://www.kaggle.com/datasets/zjzdgrzh/casmi26-physbreak-isomer-v1) 特征与权重（补齐 `[M-H2O-H]-` 离子偏移），同时运行两类异构模型：
+  1. **3 层 4 头 `PhysBreakSetTransformer`**（$d_{\text{model}}=128$，对 25 个候选联合做列表级自注意力交互）；
+  2. **`LightGBM` 断键树集成**（基于键断裂与天然产物中性丢失物理特征）。
+  两路输出均在当前分子的 25 个候选内部做零均值单位方差标准化，得到 $(a_j, b_j)$。
+- **四重联合门控换首位**：按 `lift` 从高到低遍历挑战者，仅当**同时满足以下全部四项条件**时才替换 Rank-1：
+  1. **双家族共识通过**：$\min(\Delta_j) \ge 0.5$ 且 $\text{lift}_j > 0$；
+  2. **质量误差通过**：批校准母离子残差 $\le 4\text{ ppm}$；
+  3. **子分子式守恒通过**：$\text{fit}_{\text{pick}} \ge \text{fit}_0 - 0.1$；
+  4. **PhysBreak 双路一致严格胜出**：$a_{\text{pick}} > a_0$ **且** $b_{\text{pick}} > b_0$（神经 SetTransformer 与 GBDT 物理断键模型双双支持挑战者）。
+
+---
+
+## 方案二：CASMI26 spectrum vote - Version 1（账号私榜最高，Private 0.392 / Public 0.529）
+
+[`CASMI26 spectrum vote - Version 1`](https://www.kaggle.com/code/gloriachen0816/casmi26-spectrum-vote?scriptVersionId=381529959) 是一套**极简、低自由度、抗分布偏移的全列表谱图共识方案**，核心逻辑仅由 [`cons_guard.py`](src/cons_guard.py) 与 [`spectral_vote.py`](src/spectral_vote.py) 构成。
+
+### 核心机制
+
+1. **参考谱保护分流（`cons_guard.py`）**
+   上游十二模型流程中已由高置信实验参考谱直接锁定的分子被标记为受保护列表，**原封不动保留原排序**；仅对非参考谱直接命中的未知分子（`votes` 集合）执行谱图共识重排。
+2. **多模型谱图共识打分（`cons_guard.py`）**
+   针对每个未受保护的分子，利用互补的神经谱图-分子指纹预测模型（`Spec2FPNet` 残差 MLP、`DreaMS-NP`、`Spec2FPNetV3` 及留出骨架谱图模型组），对 25 个候选分别打分并在列表内部做 z-score 标准化，聚合为单一零均值、单位尺度的谱图共识信号 $s_i$。
+3. **全列表（Rank 1–25）统一投票排序（`spectral_vote.py`）**
+   对全部 25 个候选（**不锁死 Rank-1**）统一计算：
+   $$\text{score}(i) = \frac{1}{4 + i} + 0.05 \cdot s_i, \quad i \in \{0, 1, \dots, 24\}$$
+   直接按 $\text{score}(i)$ 稳定降序重排整个候选列表。
+
+### 为什么极简公式反而在私榜拿到全账号最高分（0.392）？
+
+1. **先验衰减斜率与 MRR 指标天然契合**
+   - 在头部位置（$i=0 \to 0.250$，$i=1 \to 0.200$），名次先验差值为 $0.050$，恰好等价于要求 Rank-2 挑战者在标准化谱图共识上至少领先原首位 **$+1.0\sigma$** 才能翻盘 Rank-1；对于 Rank-3（$i=2 \to 0.167$），则需领先 **$+1.67\sigma$**。这种平滑非线性门槛既避免了轻易破坏原本正确的首位，又果断纠正了上游排序明显错误的样本。
+   - 在中后段位置（如 $i=5 \to 0.111$ 与 $i=6 \to 0.100$，差值仅 $0.011$），仅需 $+0.22\sigma$ 的谱图优势即可前移，高效提升了 Rank 2–25 的倒数排名收益。
+2. **极低方差，几乎不存在公榜过拟合自由度**
+   全流程只有两个平滑超参数（位置偏移 `4.0` 与信号系数 `0.05`），没有任何针对公榜特定化学分布精调的硬门槛或规则分支。当私榜出现显著化学骨架与采集条件漂移时，这种高偏置、低方差的统一投票反而展现出最强的跨分布稳健性，私榜拿到 **0.392**（高于 `F5` 的 `0.387` `+0.005`，高于锁死 Rank-1 基线 `0.370` **`+0.022`**）。
+
+---
+
+## 两份方案对比与复盘启示
+
+| 维度 | `CASMI26 f5 bonds - Version 1`（银牌计分） | `CASMI26 spectrum vote - Version 1`（私榜最高） |
+|---|---|---|
+| **公榜 / 私榜 MRR@25** | **0.533** / **0.387**（#231 / 7,425，↑431） | 0.529 / **0.392** |
+| **设计哲学** | 多源物理化学证据 + 严格分层门控 | 单一标准化谱图共识 + 平滑位置先验 |
+| **Rank-1 策略** | 双家族谱图 + 质量 + 子分子式 + PhysBreak 双路一致时才换首位 | 全列表统一按 $\frac{1}{4+i} + 0.05 s_i$ 竞争，隐式要求头部 $\ge +1.0\sigma$ 翻盘 |
+| **核心增益来源** | P1 850k 扩库召回 + 批校准质量 + P2 双谱互证 + PhysBreak 键断裂 | 零硬阈值、低方差全列表重排，对私榜分布偏移极度稳健 |
+| **公私榜权衡** | 公榜（0.533）与私榜（0.387）双稳，最容易被选为最终提交 | 公榜略低（0.529）容易在选型时被低估，但私榜泛化上限最高（0.392） |
+
+**核心经验**：
+- 在 CASMI 2026 这类存在剧烈公私榜分布偏移的质谱分子鉴定竞赛中，**是否允许强谱图共识与物理断键证据修正 Rank-1** 是决定私榜名次的分水岭。
+- 如果重来一次最终双提交选型，最理想的组合恰恰是这两份方案各占一席：**一份 `F5`（高精物理门控 + 扩库召回）稳守公私榜均衡，一份 `spectrum-vote`（极简低方差全列表共识）对冲私榜分布漂移**。
+
+---
+
+## 核心代码对应关系
+
+| 文件 | 所属方案 | 核心职责 |
+|---|---|---|
+| [finish_rank.py](src/finish_rank.py) | `f5-bonds` | 串联 `f5-bonds` 完整五阶段流水线与输出 |
+| [calibrated_rank.py](src/calibrated_rank.py) | `f5-bonds` | 10 加合物批漂移估计与软惩罚质量重排 |
+| [structure_library.py](src/structure_library.py)、[catalogue_rank.py](src/catalogue_rank.py) | `f5-bonds` | 合并主库与 P2 扩至 850,819 结构并检索提案 |
+| [retrieval_agreement.py](src/retrieval_agreement.py) | `f5-bonds` | 扩库提案与原始谱图模型组的一致性五重门控复核 |
+| [library_vote.py](src/library_vote.py) | `f5-bonds` | P2 实测参考谱一对一峰匹配（余弦+熵）与双谱独立互证 |
+| [subformula.py](src/subformula.py) | `f5-bonds` | 价态/DBE 约束子分子式枚举与偏移峰背景扣减似然 |
+| [family_rank.py](src/family_rank.py)、[paired_rank.py](src/paired_rank.py) | `f5-bonds` | 双家族谱图模型标准化对比与首位四重门控裁决 |
+| [bond_rank.py](src/bond_rank.py) | `f5-bonds` | PhysBreak（SetTransformer + LightGBM）物理断键双路打分 |
+| [cons_guard.py](src/cons_guard.py) | 共同组件 | Spec2FPNet / DreaMS-NP / Spec2FPNetV3 推理与参考谱保护 |
+| [spectral_vote.py](src/spectral_vote.py) | `spectrum-vote` | 全列表 $\frac{1}{4+i} + 0.05 s_i$ 统一投票重排 |
 
 ## 运行环境和致谢资料
 
-[依赖清单](requirements.txt) 用于 Python 推理环境，结构标准化与评分使用 RDKit 2026.03.3，模型权重和公开谱库在超算与 Kaggle 环境中单独加载。
+[依赖清单](requirements.txt) 用于 Python 推理环境，结构标准化与评分使用 RDKit 2026.03.3，模型权重与公开谱库在超算和 Kaggle 环境中单独加载。
 
 - 公开基线参考：[Mizero Lucky Gall 的六模型版本](https://www.kaggle.com/code/mizeroluckygall/casmi26-six-model-fusion-neural-rank-1-swap) 与 [十二模型版本](https://www.kaggle.com/code/mizeroluckygall/casmi26-twelve-model-rank-2-25-fusion)
 - 交叉验证与训练划分：[jnliang 的训练代码与划分](https://www.kaggle.com/datasets/jnliang/casmi26-scorers-training-code)
-- 验证与谱库资料：[eval492](https://www.kaggle.com/datasets/bnleft/casmi26-v12-eval492-bundle)、[P2 公开谱库](https://www.kaggle.com/datasets/oxfffs/casmi26-p2-clean-speclib)
-- 可选扩展模型：[PhysBreak](https://www.kaggle.com/datasets/zjzdgrzh/casmi26-physbreak-isomer-v1)、[NP4](https://www.kaggle.com/datasets/c0nn1e/casmi26-spectrum-scorer-np4ens)、[GenFwdDAG 与 NeuralRRKM](https://www.kaggle.com/datasets/raykkretzschmar/casmi26-gen-v12-rrkm)
+- 物理断键与公开谱库：[PhysBreak](https://www.kaggle.com/datasets/zjzdgrzh/casmi26-physbreak-isomer-v1)、[P2 公开谱库](https://www.kaggle.com/datasets/oxfffs/casmi26-p2-clean-speclib)、[NP4](https://www.kaggle.com/datasets/c0nn1e/casmi26-spectrum-scorer-np4ens)
