@@ -1,9 +1,8 @@
-"""Three-model consensus rank-1 guard.
+"""Reorder spectrum candidates using three complementary fingerprint predictors.
 
-Reorders only the first position of the candidate list when all three inverse
-models (Spec2FPNet v13, DreaMS-NP v15, Spec2FPNetV3 v15) place the same
-challenger above the incumbent. Optional blanket variant reorders the whole list
-with the neural z-average blended into the positional prior.
+The default blends standardized model scores with the incoming order. Protected
+lists keep their original first candidate. The two promotion modes move a
+single challenger to the front when all available models support it.
 """
 from __future__ import annotations
 
@@ -77,13 +76,24 @@ def _z(arr):
     return out
 
 
+def blend_order(signal, weight, lock_k):
+    positions = np.arange(len(signal))
+    prior = 1.0 / (4.0 + positions)
+    combined = prior + weight * 0.05 * np.clip(signal, -2.5, 2.5)
+    rest = np.argsort(-combined[lock_k:], kind="stable") + lock_k
+    return positions[:lock_k].tolist() + rest.tolist()
+
+
 def apply_guard(work="/kaggle/working", comp_dir=None, search_roots=("/kaggle/input",),
-                mode="blanket", thresh=0.0, weight=0.25, lock_k=0, max_mols=None):
+                mode="blanket", thresh=0.0, weight=0.25, lock_k=0, max_mols=None,
+                protected_leaders=(), score_callback=None):
     t0 = time.time()
     work_p = Path(work)
     sub_p = work_p / "submission.csv"
     sub = pd.read_csv(sub_p, dtype=str, keep_default_na=False)
-    comp_p = Path(str(comp_dir or "/kaggle/input/enveda-CASMI26-molecule-id-mass-spectra"))
+    if comp_dir is None:
+        comp_dir = _discover_first(["enveda-CASMI26-molecule-id-mass-spectra/test.parquet"], search_roots).parent
+    comp_p = Path(comp_dir)
     test_df = pd.read_parquet(
         comp_p / "test.parquet",
         columns=["molecule_id", "precursor_mz", "adduct", "ionization_mode", "collision_energy_ev",
@@ -145,6 +155,7 @@ def apply_guard(work="/kaggle/working", comp_dir=None, search_roots=("/kaggle/in
     rows = {str(m): raw for m, raw in zip(sub["molecule_id"].astype(str), sub["smiles"])}
     new = dict(rows)
     moved = 0
+    changed_first = 0
     scored = 0
     with torch.inference_mode():
         for k, (mid, grp) in enumerate(groups.items()):
@@ -220,6 +231,8 @@ def apply_guard(work="/kaggle/working", comp_dir=None, search_roots=("/kaggle/in
                 continue
             m = np.mean(np.stack(zs), 0)
             scored += 1
+            if score_callback is not None:
+                score_callback(mid, m)
             order = list(range(len(cands)))
             if mode == "promote":
                 a = int(np.argmax(m))
@@ -232,12 +245,11 @@ def apply_guard(work="/kaggle/working", comp_dir=None, search_roots=("/kaggle/in
                         and float(m[0]) < 0 and float(m[a]) - float(m[0]) > thresh):
                     order = [a] + [j for j in order if j != a]
             elif mode == "blanket":
-                head = list(range(min(lock_k, len(cands))))
-                tail = list(range(min(lock_k, len(cands)), len(cands)))
-                s = {j: 1.0 / (3.0 + j + 1) + weight * 0.05 * float(np.clip(m[j], -2.5, 2.5)) for j in tail}
-                order = head + [j for j in sorted(tail, key=lambda j: (-s[j], j))]
+                fixed = max(lock_k, int(mid in protected_leaders))
+                order = blend_order(m, weight, fixed)
             if order != list(range(len(cands))):
                 moved += 1
+                changed_first += int(order[0] != 0)
                 new[mid] = ";".join(cands[j] for j in order)
 
     out = sub.copy()
@@ -247,6 +259,7 @@ def apply_guard(work="/kaggle/working", comp_dir=None, search_roots=("/kaggle/in
     out.to_csv(tmp, index=False)
     os.replace(tmp, sub_p)
     audit = {"status": "applied", "mode": mode, "thresh": thresh, "weight": weight, "device": dev,
-             "scored_mols": scored, "changed_mols": moved, "seconds": round(time.time() - t0, 2)}
+             "scored_mols": scored, "changed_mols": moved, "changed_first": changed_first,
+             "seconds": round(time.time() - t0, 2)}
     (work_p / "cons_guard_audit.json").write_text(json.dumps(audit, indent=2))
     return audit
