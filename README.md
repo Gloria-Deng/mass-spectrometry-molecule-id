@@ -8,10 +8,12 @@ This repository focuses on the two most representative solutions from our 76 sub
 
 | Role | Solution (Kaggle Notebook) | Submission ID | Public MRR@25 | Private MRR@25 | Outcome |
 |---|---|---|---:|---:|---|
-| **Best Final Submission (Silver Medal)** | [**CASMI26 f5 bonds - Version 1**](https://www.kaggle.com/code/gloriachen0816/casmi26-f5-bonds?scriptVersionId=382307380) | `59844288` | **0.533** | **0.387** | **Rank #231 / 7,425 (Top 3.1%, Silver Medal, +431 shakeup)** |
+| **Best Final Submission (Silver Medal)** | [**CASMI26 f5 bonds - Version 1**](https://www.kaggle.com/code/gloriachen0816/casmi26-f5-bonds?scriptVersionId=382307380) | `59844288` | **0.533** | **0.387** | **Rank #226 / 7,275 (Top 3.1%, Silver Medal, +436 shakeup)** |
 | **Best Private Score (Unselected)** | [**CASMI26 spectrum vote - Version 1**](https://www.kaggle.com/code/gloriachen0816/casmi26-spectrum-vote?scriptVersionId=381529959) | `59730006` | 0.529 | **0.392** | Highest Private LB score across all 76 submissions |
 
-> Note: The Private Leaderboard is evaluated on approximately 69% of the test data (subject to final Kaggle verification). Both solutions break away from the conservative "lock Rank-1 from the public 12-model baseline" strategy (which scored `0.370` on the Private LB), achieving **+0.017** to **+0.022** Private LB gains through **multi-gate physicochemical adjudication** and **low-variance full-list spectral voting**, respectively.
+> Note: Finalized Kaggle Private Leaderboard standing (evaluated on ~69% of the test data, awarded December 15, 2026). Both solutions break away from the conservative "lock Rank-1 from the public 12-model baseline" strategy (which scored `0.370` on the Private LB), achieving **+0.017** to **+0.022** Private LB gains through **multi-gate physicochemical adjudication** and **low-variance full-list spectral voting**, respectively.
+
+![Kaggle Silver Medal Certificate](assets/kaggle_silver_medal_certificate.jpg)
 
 ---
 
@@ -127,7 +129,7 @@ Candidates are stably sorted in descending order of $\text{score}(i)$.
 
 | Dimension | `CASMI26 f5 bonds - Version 1` (Silver Medal) | `CASMI26 spectrum vote - Version 1` (Best Private) |
 |---|---|---|
-| **Public / Private MRR@25** | **0.533** / **0.387** (#231 / 7,425, +431 shakeup) | 0.529 / **0.392** |
+| **Public / Private MRR@25** | **0.533** / **0.387** (#226 / 7,275, +436 shakeup) | 0.529 / **0.392** |
 | **Design Philosophy** | Multi-source physicochemical evidence + strict hierarchical gates | Single standardized spectral consensus + smooth rank prior |
 | **Rank-1 Policy** | Replaced only when dual-family spectral, mass, subformula, and both PhysBreak branches agree | Full-list competition via $\frac{1}{4+i} + 0.05 s_i$ (implicit $\ge +1.0\sigma$ hurdle at Rank-2) |
 | **Primary Edge** | 850k catalogue recall + calibrated mass + P2 dual-spectrum refs + PhysBreak cleavage | Zero hard thresholds, low variance, maximum robustness to Private LB shift |
